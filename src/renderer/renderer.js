@@ -1,6 +1,8 @@
 const state = {
   results: [],
   queue: [],
+  selectedResultUrls: new Set(),
+  selectedQueueIds: new Set(),
   blockedPages: [],
   activeVerification: null,
   resolving: false,
@@ -51,9 +53,10 @@ function renderResults() {
   state.results.forEach((item, index) => {
     const row = document.createElement('tr');
     const completedItem = isCompleted(item);
+    const isChecked = !item.excluded && !completedItem && state.selectedResultUrls.has(item.url);
     if (item.excluded || completedItem) row.className = 'excluded';
     row.innerHTML = `
-      <td><input type="checkbox" data-result="${index}" ${(item.excluded || completedItem) ? 'disabled' : 'checked'} aria-label="Select ${escapeHtml(compactText(item))}" /></td>
+      <td><input type="checkbox" data-result="${index}" ${(item.excluded || completedItem) ? 'disabled' : (isChecked ? 'checked' : '')} aria-label="Select ${escapeHtml(compactText(item))}" /></td>
       <td>
         <strong>${escapeHtml(compactText(item))}</strong>
         <a href="${escapeHtml(item.url)}" title="${escapeHtml(item.url)}">${escapeHtml(item.url)}</a>
@@ -102,7 +105,7 @@ function renderQueue() {
       ? `Downloading ${item.progress}%`
       : item.status;
     row.innerHTML = `
-      <td><input type="checkbox" data-queue="${escapeHtml(item.id)}" aria-label="Select ${escapeHtml(compactText(item))}" /></td>
+      <td><input type="checkbox" data-queue="${escapeHtml(item.id)}" ${state.selectedQueueIds.has(item.id) ? 'checked' : ''} aria-label="Select ${escapeHtml(compactText(item))}" /></td>
       <td>
         <strong>${escapeHtml(item.filename || compactText(item))}</strong>
         <a href="${escapeHtml(displayUrl)}" title="${escapeHtml(displayUrl)}">${escapeHtml(displayUrl)}</a>
@@ -117,10 +120,19 @@ function renderQueue() {
   updateQueueSelectionControls();
 }
 
+function selectAvailableResults(links) {
+  for (const item of links) {
+    if (!item.excluded && !isCompleted(item)) {
+      state.selectedResultUrls.add(item.url);
+    }
+  }
+}
+
 function mergeResults(newLinks) {
   const existing = new Set(state.results.map((item) => item.url));
   const additions = newLinks.filter((item) => !existing.has(item.url));
   state.results = [...state.results, ...additions];
+  selectAvailableResults(additions);
 }
 
 function renderVerificationPrompt() {
@@ -214,8 +226,10 @@ $('#fetch-button').addEventListener('click', async () => {
       excludedKeywords: $('#exclude-keywords').value
     });
     state.results = response.links;
+    state.selectedResultUrls = new Set();
     state.blockedPages = response.blockedPages || [];
     state.queue = await window.linkQueue.listQueue();
+    selectAvailableResults(state.results);
     if (response.mainPageBlocked) {
       message.textContent = 'Site requires human verification or could not be reached. Use the prompt below to verify in a window.';
     } else if (state.blockedPages.length) {
@@ -329,12 +343,20 @@ window.linkQueue.onVerificationDownloadCaptured((payload) => {
 });
 
 $('#select-all').addEventListener('click', () => {
-  document.querySelectorAll('[data-result]:not(:disabled)').forEach((input) => { input.checked = true; });
+  document.querySelectorAll('[data-result]:not(:disabled)').forEach((input) => {
+    input.checked = true;
+    const item = state.results[Number(input.dataset.result)];
+    if (item) state.selectedResultUrls.add(item.url);
+  });
   updateSelectionControls();
 });
 
 $('#deselect-all').addEventListener('click', () => {
-  document.querySelectorAll('[data-result]').forEach((input) => { input.checked = false; });
+  document.querySelectorAll('[data-result]').forEach((input) => {
+    input.checked = false;
+    const item = state.results[Number(input.dataset.result)];
+    if (item) state.selectedResultUrls.delete(item.url);
+  });
   updateSelectionControls();
 });
 
@@ -342,13 +364,26 @@ $('#select-top').addEventListener('click', () => {
   const count = Number.parseInt($('#select-top-count').value, 10);
   const available = [...document.querySelectorAll('[data-result]:not(:disabled)')];
   available.forEach((input, index) => {
-    input.checked = Number.isInteger(count) && count > 0 && index < count;
+    const checked = Number.isInteger(count) && count > 0 && index < count;
+    input.checked = checked;
+    const item = state.results[Number(input.dataset.result)];
+    if (item) {
+      if (checked) state.selectedResultUrls.add(item.url);
+      else state.selectedResultUrls.delete(item.url);
+    }
   });
   updateSelectionControls();
 });
 
 $('#results').addEventListener('change', (event) => {
-  if (event.target.matches('[data-result]')) updateSelectionControls();
+  if (event.target.matches('[data-result]')) {
+    const item = state.results[Number(event.target.dataset.result)];
+    if (item) {
+      if (event.target.checked) state.selectedResultUrls.add(item.url);
+      else state.selectedResultUrls.delete(item.url);
+    }
+    updateSelectionControls();
+  }
 });
 
 $('#results').addEventListener('click', async (event) => {
@@ -444,7 +479,12 @@ $('#copy-links-selected').addEventListener('click', async () => {
 });
 
 $('#queue').addEventListener('change', (event) => {
-  if (event.target.matches('[data-queue]')) updateQueueSelectionControls();
+  if (event.target.matches('[data-queue]')) {
+    const id = event.target.dataset.queue;
+    if (event.target.checked) state.selectedQueueIds.add(id);
+    else state.selectedQueueIds.delete(id);
+    updateQueueSelectionControls();
+  }
 });
 
 $('#remove-queue-selected').addEventListener('click', async () => {
@@ -495,9 +535,18 @@ window.linkQueue.onResolveItemResolved((resolved) => {
 });
 
 window.linkQueue.onDownloadUpdated((queue) => {
+  const prevCompleted = new Set(state.queue.filter((i) => i.status === 'Complete').map((i) => i.url));
+  const nextCompleted = new Set(queue.filter((i) => i.status === 'Complete').map((i) => i.url));
+  const completedChanged = prevCompleted.size !== nextCompleted.size
+    || [...nextCompleted].some((url) => !prevCompleted.has(url));
+
   state.queue = queue;
+  const activeIds = new Set(queue.map((i) => i.id));
+  for (const id of [...state.selectedQueueIds]) {
+    if (!activeIds.has(id)) state.selectedQueueIds.delete(id);
+  }
   renderQueue();
-  renderResults();
+  if (completedChanged) renderResults();
 });
 
 loadQueue();

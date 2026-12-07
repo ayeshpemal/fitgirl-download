@@ -76,9 +76,10 @@ app.whenReady().then(() => {
       }
     };
 
-    verifyWindow.webContents.session.on('will-download', onWillDownload);
+    const verifySession = verifyWindow.webContents.session;
+    verifySession.on('will-download', onWillDownload);
     verifyWindow.on('closed', () => {
-      verifyWindow.webContents.session.removeListener('will-download', onWillDownload);
+      verifySession.removeListener('will-download', onWillDownload);
       if (verificationState === state) verificationState = null;
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('verify:closed');

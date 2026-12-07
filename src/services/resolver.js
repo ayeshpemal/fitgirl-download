@@ -2,7 +2,7 @@ const { BrowserWindow } = require('electron');
 const { isVerificationChallenge, CHALLENGE_STATUSES } = require('./extractor');
 
 const CLICK_DOWNLOAD_SCRIPT = `(() => {
-  const candidates = [...document.querySelectorAll('a[href], button, input[type="button"], input[type="submit"], [role="button"], img')];
+  const candidates = [...document.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"], img')];
   const visible = candidates.filter((el) => {
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
@@ -190,23 +190,37 @@ class LinkResolver {
       }
     };
 
-    win.webContents.session.on('will-download', onWillDownload);
-    win.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) {
-        win.loadURL(url).catch(() => {});
+    const winSession = win.webContents.session;
+    const winContentsId = win.webContents.id;
+
+    const onMainFrameCompleted = (details) => {
+      if (details.webContentsId === winContentsId && details.resourceType === 'mainFrame') {
+        lastHttpStatus = details.statusCode || 200;
+        if (lastHttpStatus < 400) loadError = null;
       }
-      return { action: 'deny' };
-    });
+    };
+
+    const cleanupListeners = () => {
+      winSession.removeListener('will-download', onWillDownload);
+      winSession.webRequest.onCompleted(null);
+    };
+
+    winSession.on('will-download', onWillDownload);
+    winSession.webRequest.onCompleted(
+      { urls: ['http://*/*', 'https://*/*'] },
+      onMainFrameCompleted
+    );
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('did-navigate', (_event, _url, httpResponseCode) => {
       if (httpResponseCode) lastHttpStatus = httpResponseCode;
       if (!httpResponseCode || httpResponseCode < 400) loadError = null;
     });
-    win.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
-      if (errorCode === -3) return; // ERR_ABORTED (often caused by download redirect)
+    win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _validatedURL, isMainFrame) => {
+      if (!isMainFrame || errorCode === -3) return; // Ignore subframe/ad failures and ERR_ABORTED
       loadError = errorDescription || `Load failed (${errorCode})`;
     });
     win.on('closed', () => {
-      win.webContents.session.removeListener('will-download', onWillDownload);
+      cleanupListeners();
       if (this.activeWindow === win) this.activeWindow = null;
       if (this.manualWaiter) {
         this.manualWaiter.resolve({ action: 'skip' });
@@ -216,7 +230,9 @@ class LinkResolver {
 
     try {
       await win.loadURL(item.url).catch((err) => {
-        if (!capturedDownload) loadError = err.message;
+        if (!capturedDownload && err.code !== 'ERR_ABORTED' && !/ERR_ABORTED/.test(err.message || '')) {
+          loadError = err.message;
+        }
       });
 
       if (capturedDownload) {
@@ -224,7 +240,15 @@ class LinkResolver {
       }
 
       const html = await win.webContents.executeJavaScript('document.documentElement.outerHTML').catch(() => '');
-      const needsChallenge = Boolean(loadError) || CHALLENGE_STATUSES.has(lastHttpStatus) || isVerificationChallenge(html, lastHttpStatus);
+      const hasChallengeStatus = Boolean(loadError) || CHALLENGE_STATUSES.has(lastHttpStatus);
+      let needsChallenge = hasChallengeStatus;
+      if (!needsChallenge && isVerificationChallenge(html, lastHttpStatus)) {
+        const hasButton = await win.webContents.executeJavaScript(`(() => {
+          const els = [...document.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"]')];
+          return els.some((el) => /\\b(download|direct|get file|start download)\\b/i.test(el.innerText || el.value || ''));
+        })()`).catch(() => false);
+        needsChallenge = !hasButton;
+      }
 
       if (needsChallenge) {
         const reason = loadError
@@ -250,9 +274,20 @@ class LinkResolver {
 
       const clickResult = await win.webContents.executeJavaScript(CLICK_DOWNLOAD_SCRIPT).catch(() => ({ clicked: false }));
       if (clickResult.clicked) {
-        const downloaded = await waitForDownload(5000);
-        if (downloaded) {
-          return { ...item, finalUrl: downloaded.url, filename: downloaded.filename, resolved: true };
+        let downloaded = await waitForDownload(2000);
+        if (!downloaded && !win.isDestroyed()) {
+          // Wait briefly if the first click triggered a navigation, then click again.
+          if (win.webContents.isLoading()) {
+            await new Promise((r) => setTimeout(r, 1500));
+          }
+          if (!capturedDownload && !win.isDestroyed()) {
+            await win.webContents.executeJavaScript(CLICK_DOWNLOAD_SCRIPT).catch(() => ({ clicked: false }));
+            downloaded = await waitForDownload(5000);
+          }
+        }
+        if (downloaded || capturedDownload) {
+          const finalPayload = downloaded || capturedDownload;
+          return { ...item, finalUrl: finalPayload.url, filename: finalPayload.filename, resolved: true };
         }
       }
 
