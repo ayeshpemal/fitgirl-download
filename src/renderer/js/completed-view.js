@@ -44,7 +44,7 @@ function renderCompleted() {
         : '—';
     const actionHtml = item.savePath
       ? `<button type="button" class="small-btn" data-show-completed-file="${escapeHtml(item.id)}">Show file</button>`
-      : '—';
+      : '<span class="subtle">—</span>';
 
     row.innerHTML = `
       <td><span class="subtle">${index + 1}</span></td>

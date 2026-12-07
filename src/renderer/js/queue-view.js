@@ -140,7 +140,7 @@ function renderQueue() {
           ? `<button type="button" class="small-btn" data-show-file="${escapeHtml(item.id)}">Show file</button>`
           : item.finalUrl
             ? '<span class="badge complete">Final URL</span>'
-            : '—';
+            : '<span class="subtle">—</span>';
 
     row.innerHTML = `
       <td><input type="checkbox" data-queue="${escapeHtml(item.id)}" ${isChecked ? 'checked' : ''} aria-label="Select ${escapeHtml(compactText(item))}" /></td>
