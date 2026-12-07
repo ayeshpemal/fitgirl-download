@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Link Queue</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="eyebrow">PERSONAL DOWNLOAD ORGANISER</p>
+        <h1>Link Queue</h1>
+      </div>
+      <p class="subtle">Extract permitted links, resolve final URLs, then download or export them.</p>
+    </header>
+
+    <main>
+      <section class="card fetch-card">
+        <label for="page-url">Page URL</label>
+        <div class="url-row">
+          <input id="page-url" type="url" placeholder="https://example.com/downloads" autocomplete="url" />
+          <button id="fetch-button" class="primary">Fetch links</button>
+        </div>
+        <label for="link-domain">Link domain <span>(optional; show only complete links from this domain)</span></label>
+        <input id="link-domain" type="text" inputmode="url" placeholder="example.com" autocomplete="url" />
+        <label for="exclude-keywords">Exclude keywords <span>(comma or new-line separated)</span></label>
+        <textarea id="exclude-keywords" rows="2" placeholder="sample, trailer, unwanted-host"></textarea>
+        <p id="fetch-message" class="message" aria-live="polite"></p>
+        <div id="verification-prompt" class="prompt-banner" hidden></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <div><h2>Extracted links</h2><p id="result-count">Fetch a page to see its links.</p></div>
+          <div class="actions">
+            <button id="select-all">Select available</button>
+            <button id="deselect-all">Deselect all</button>
+            <label class="top-count" for="select-top-count">Top
+              <input id="select-top-count" type="number" min="1" step="1" value="10" aria-label="Number of top links to select" />
+            </label>
+            <button id="select-top">Select top</button>
+            <button id="resolve-selected" disabled>Resolve final URLs</button>
+            <button id="queue-selected" class="primary" disabled>Add selected to queue</button>
+          </div>
+        </div>
+        <p id="resolve-status" class="message" aria-live="polite"></p>
+        <div id="results" class="table-wrap empty">No links extracted yet.</div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <div><h2>Download queue</h2><p>Final download URLs are resolved automatically before downloads start.</p></div>
+          <div class="actions">
+            <button id="open-queue-selected" disabled>Open selected pages</button>
+            <button id="save-txt-selected" disabled>Save .txt</button>
+            <button id="copy-links-selected" disabled>Copy links</button>
+            <button id="remove-queue-selected" disabled>Remove selected</button>
+            <button id="clear-queue" disabled>Clear all</button>
+            <button id="download-direct" class="primary" disabled>Download in app</button>
+          </div>
+        </div>
+        <p id="queue-message" class="message" aria-live="polite"></p>
+        <div id="queue" class="table-wrap empty">Your queue is empty.</div>
+      </section>
+    </main>
+    <template id="results-template">
+      <table>
+        <thead><tr><th></th><th>Link</th><th>Type</th><th>Availability</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </template>
+    <template id="queue-template">
+      <table>
+        <thead><tr><th></th><th>Item</th><th>Source URL</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </template>
+    <script src="renderer.js"></script>
+  </body>
+</html>
