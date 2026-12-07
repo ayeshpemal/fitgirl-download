@@ -35,6 +35,48 @@ async function fetchLinks() {
   }
 }
 
+function switchView(viewName) {
+  state.activeView = viewName;
+  document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === viewName);
+  });
+  document.querySelectorAll('.workspace > .view').forEach((section) => {
+    const isTarget = section.id === `view-${viewName}`;
+    section.classList.toggle('active', isTarget);
+    section.hidden = !isTarget;
+  });
+}
+
+function bindNavigationEvents() {
+  document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchView(btn.dataset.view);
+    });
+  });
+
+  document.querySelectorAll('.nav-subitem[data-queue-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.queueStatusFilter = btn.dataset.queueFilter;
+      document.querySelectorAll('.nav-subitem[data-queue-filter]').forEach((el) => {
+        el.classList.toggle('active', el === btn);
+      });
+      switchView('queue');
+      renderQueue();
+    });
+  });
+
+  const toggleBtn = $('#toggle-fetch-options');
+  const optionsPanel = $('#fetch-options');
+  if (toggleBtn && optionsPanel) {
+    toggleBtn.addEventListener('click', () => {
+      const nextOpen = optionsPanel.hidden;
+      optionsPanel.hidden = !nextOpen;
+      toggleBtn.setAttribute('aria-expanded', String(nextOpen));
+      toggleBtn.classList.toggle('active', nextOpen);
+    });
+  }
+}
+
 function bindGlobalEvents() {
   $('#fetch-button').addEventListener('click', fetchLinks);
 
@@ -85,9 +127,29 @@ function bindGlobalEvents() {
     renderQueue();
     if (completedChanged) renderResults();
   });
+
+  window.linkQueue.onConfirmClose(async () => {
+    const activeCount = state.queue.filter(
+      (item) => item.status === 'Downloading' || item.status === 'Paused'
+    ).length;
+    const confirmed = await showConfirmDialog({
+      title: 'Close Link Queue',
+      message: activeCount
+        ? `${activeCount} download(s) are still active or paused. Closing the app will stop them. Exit anyway?`
+        : 'Are you sure you want to close Link Queue?',
+      confirmLabel: 'Exit',
+      cancelLabel: 'Stay',
+      tone: activeCount ? 'danger' : 'primary'
+    });
+    if (confirmed) {
+      await window.linkQueue.confirmAppClose();
+    }
+  });
 }
 
 async function init() {
+  bindThemeEvents();
+  bindNavigationEvents();
   bindGlobalEvents();
   bindResultsEvents();
   bindQueueEvents();

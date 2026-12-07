@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
 const path = require('node:path');
 const { DownloadStore } = require('./services/download-store');
 const { LinkResolver } = require('./services/resolver');
@@ -7,6 +7,8 @@ const { registerDownloadHandlers } = require('./ipc/downloads');
 const { registerQueueHandlers } = require('./ipc/queue');
 
 let mainWindow = null;
+let isQuitting = false;
+let themeState = { mode: 'dark', bg: '#131417' };
 
 function sendToMain(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -21,12 +23,17 @@ function createWindow() {
     minWidth: 900,
     minHeight: 620,
     autoHideMenuBar: true,
-    backgroundColor: '#0e131d',
+    backgroundColor: themeState.bg,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false
     }
+  });
+  mainWindow.on('close', (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    sendToMain('app:confirm-close');
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
@@ -47,6 +54,19 @@ app.whenReady().then(() => {
   ipcMain.handle('resolve:continue', () => resolver.continueManual());
   ipcMain.handle('resolve:skip', () => resolver.skipCurrent());
   ipcMain.handle('resolve:cancel', () => resolver.cancel());
+  ipcMain.handle('app:confirm-close', () => {
+    isQuitting = true;
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+  });
+  ipcMain.handle('theme:sync', (_event, payload) => {
+    const mode = payload?.mode === 'light' ? 'light' : 'dark';
+    const bg = typeof payload?.bg === 'string' && payload.bg ? payload.bg : themeState.bg;
+    themeState = { mode, bg };
+    nativeTheme.themeSource = mode;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor(bg);
+    }
+  });
 
   registerQueueHandlers({ ipcMain, store, resolver, getMainWindow, sendToMain });
   registerVerificationHandlers({ ipcMain, getMainWindow, sendToMain });

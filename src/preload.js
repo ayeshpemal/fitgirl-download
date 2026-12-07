@@ -49,6 +49,11 @@ contextBridge.exposeInMainWorld('linkQueue', {
   openFolder: (folderPath) => ipcRenderer.invoke('shell:open-folder', folderPath),
   showItemInFolder: (filePath) => ipcRenderer.invoke('shell:show-item', filePath),
   downloadDirect: (payload) => ipcRenderer.invoke('download:direct', payload),
+  pauseDownloads: (ids) => ipcRenderer.invoke('download:pause', ids),
+  pauseAllDownloads: () => ipcRenderer.invoke('download:pause-all'),
+  resumeDownloads: (ids) => ipcRenderer.invoke('download:resume', ids),
+  stopAllDownloads: () => ipcRenderer.invoke('download:stop-all'),
+  deleteDownloads: (ids) => ipcRenderer.invoke('download:delete', ids),
   onDownloadUpdated: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('download:updated', listener);
@@ -61,5 +66,12 @@ contextBridge.exposeInMainWorld('linkQueue', {
   updateStatus: (id, status) => ipcRenderer.invoke('queue:update-status', id, status),
   removeFromQueue: (ids) => ipcRenderer.invoke('queue:remove', ids),
   clearQueue: () => ipcRenderer.invoke('queue:clear'),
-  openInBrowser: (urls) => ipcRenderer.invoke('browser:open', urls)
+  openInBrowser: (urls) => ipcRenderer.invoke('browser:open', urls),
+  syncTheme: (payload) => ipcRenderer.invoke('theme:sync', payload),
+  confirmAppClose: () => ipcRenderer.invoke('app:confirm-close'),
+  onConfirmClose: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('app:confirm-close', listener);
+    return () => ipcRenderer.removeListener('app:confirm-close', listener);
+  }
 });

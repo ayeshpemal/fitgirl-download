@@ -13,8 +13,14 @@ function updateFolderBar() {
 }
 
 function updateQueueSelectionControls() {
-  const hasSelection = Boolean(document.querySelector('[data-queue]:checked'));
-  $('#remove-queue-selected').disabled = !hasSelection;
+  const selected = getSelectedQueueItems();
+  const hasSelection = selected.length > 0;
+  const hasPaused = selected.some((item) => item.status === 'Paused');
+  const hasAnyDownloading = state.queue.some((item) => item.status === 'Downloading');
+
+  $('#resume-queue-selected').disabled = !hasPaused;
+  $('#pause-all-downloads').disabled = !hasAnyDownloading;
+  $('#delete-queue-selected').disabled = !hasSelection;
   $('#open-queue-selected').disabled = !hasSelection;
   $('#save-txt-selected').disabled = !hasSelection;
   $('#copy-links-selected').disabled = !hasSelection;
@@ -22,7 +28,7 @@ function updateQueueSelectionControls() {
 }
 
 function renderQueueStatusCell(item) {
-  if (item.status === 'Downloading') {
+  if (item.status === 'Downloading' || item.status === 'Paused') {
     const hasPct = Number.isFinite(item.progress);
     const pct = hasPct ? Math.max(0, Math.min(100, item.progress)) : 0;
     const sizeText = item.totalBytes > 0
@@ -30,10 +36,13 @@ function renderQueueStatusCell(item) {
       : item.receivedBytes > 0
         ? formatBytes(item.receivedBytes)
         : 'Starting…';
+    const label = item.status === 'Paused'
+      ? `Paused${hasPct ? ` (${pct}%)` : ''}`
+      : hasPct ? `${pct}%` : 'Downloading';
     return `
-      <div class="progress-cell">
+      <div class="progress-cell ${item.status === 'Paused' ? 'is-paused' : ''}">
         <div class="progress-meta">
-          <span>${hasPct ? `${pct}%` : 'Downloading'}</span>
+          <span>${label}</span>
           <span>${escapeHtml(sizeText)}</span>
         </div>
         <div class="progress-track">
@@ -46,7 +55,7 @@ function renderQueueStatusCell(item) {
     ? 'complete'
     : item.status === 'Ready'
       ? 'ready'
-      : item.status === 'Failed'
+      : item.status === 'Failed' || item.status === 'Stopped'
         ? 'failed-badge'
         : 'queued';
 
@@ -57,9 +66,44 @@ function renderQueueStatusCell(item) {
   return `<span class="badge ${statusClass}">${escapeHtml(item.status)}</span>${errorHint}`;
 }
 
+function renderQueueSpeedCell(item) {
+  if (item.status === 'Downloading') {
+    return `<span class="speed-text">${escapeHtml(formatSpeed(item.speedBytesPerSec))}</span>`;
+  }
+  if (item.status === 'Paused') {
+    return '<span class="subtle">Paused</span>';
+  }
+  return '<span class="subtle">—</span>';
+}
+
+function renderQueueEtaCell(item) {
+  if (
+    item.status === 'Downloading'
+    && item.totalBytes > 0
+    && item.receivedBytes < item.totalBytes
+    && item.speedBytesPerSec > 0
+  ) {
+    const remainingSec = (item.totalBytes - item.receivedBytes) / item.speedBytesPerSec;
+    return `<span class="eta-text">${escapeHtml(formatDuration(remainingSec))}</span>`;
+  }
+  return '<span class="subtle">—</span>';
+}
+
+function matchesQueueFilters(item) {
+  if (state.queueStatusFilter !== 'all' && item.status !== state.queueStatusFilter) {
+    return false;
+  }
+  if (state.queueQuery) {
+    const q = state.queueQuery.toLowerCase();
+    const haystack = `${item.filename || ''} ${item.text || ''} ${item.url || ''} ${item.finalUrl || ''} ${item.sourceUrl || ''}`.toLowerCase();
+    if (!haystack.includes(q)) return false;
+  }
+  return true;
+}
+
 function renderQueue() {
   const container = $('#queue');
-  const readyItems = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed');
+  const readyItems = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed' || item.status === 'Stopped');
   $('#download-direct').disabled = readyItems.length === 0;
   $('#clear-queue').disabled = state.queue.length === 0;
   updateHeaderStats();
@@ -71,20 +115,32 @@ function renderQueue() {
     return;
   }
 
+  const visibleItems = state.queue.filter(matchesQueueFilters);
+  if (!visibleItems.length) {
+    container.className = 'table-wrap empty';
+    container.textContent = 'No queued items match the current filter.';
+    updateQueueSelectionControls();
+    return;
+  }
+
   const table = $('#queue-template').content.cloneNode(true);
   const body = table.querySelector('tbody');
 
-  state.queue.forEach((item) => {
+  visibleItems.forEach((item) => {
     const row = document.createElement('tr');
     const displayUrl = item.finalUrl || item.url;
     const isChecked = state.selectedQueueIds.has(item.id);
     if (isChecked) row.className = 'selected-row';
 
-    const actionHtml = item.status === 'Complete' && item.savePath
-      ? `<button type="button" class="small-btn" data-show-file="${escapeHtml(item.id)}">Show file</button>`
-      : item.finalUrl
-        ? '<span class="badge complete">Final URL</span>'
-        : '—';
+    const actionHtml = item.status === 'Downloading'
+      ? `<button type="button" class="small-btn" data-pause-item="${escapeHtml(item.id)}">Pause</button>`
+      : item.status === 'Paused'
+        ? `<button type="button" class="small-btn" data-resume-item="${escapeHtml(item.id)}">Resume</button>`
+        : item.status === 'Complete' && item.savePath
+          ? `<button type="button" class="small-btn" data-show-file="${escapeHtml(item.id)}">Show file</button>`
+          : item.finalUrl
+            ? '<span class="badge complete">Final URL</span>'
+            : '—';
 
     row.innerHTML = `
       <td><input type="checkbox" data-queue="${escapeHtml(item.id)}" ${isChecked ? 'checked' : ''} aria-label="Select ${escapeHtml(compactText(item))}" /></td>
@@ -94,6 +150,8 @@ function renderQueue() {
       </td>
       <td>${escapeHtml(safeHostname(item.sourceUrl))}</td>
       <td>${renderQueueStatusCell(item)}</td>
+      <td>${renderQueueSpeedCell(item)}</td>
+      <td>${renderQueueEtaCell(item)}</td>
       <td>${actionHtml}</td>`;
     body.append(row);
   });
@@ -110,6 +168,11 @@ function getSelectedQueueItems() {
 }
 
 function bindQueueEvents() {
+  $('#queue-filter')?.addEventListener('input', (event) => {
+    state.queueQuery = event.target.value.trim();
+    renderQueue();
+  });
+
   $('#choose-folder').addEventListener('click', async () => {
     const folder = await window.linkQueue.chooseDownloadFolder();
     if (folder) {
@@ -124,7 +187,7 @@ function bindQueueEvents() {
   });
 
   $('#download-direct').addEventListener('click', async () => {
-    const items = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed');
+    const items = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed' || item.status === 'Stopped');
     if (!items.length) return;
     const button = $('#download-direct');
     button.disabled = true;
@@ -154,7 +217,7 @@ function bindQueueEvents() {
     } catch (error) {
       setMessage('#queue-message', error.message || 'Unable to start direct download.', 'error');
     } finally {
-      const readyItems = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed');
+      const readyItems = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed' || item.status === 'Stopped');
       button.disabled = readyItems.length === 0;
     }
   });
@@ -225,6 +288,20 @@ function bindQueueEvents() {
       return;
     }
 
+    const pauseId = event.target.dataset.pauseItem;
+    if (pauseId) {
+      state.queue = await window.linkQueue.pauseDownloads([pauseId]);
+      renderQueue();
+      return;
+    }
+
+    const resumeId = event.target.dataset.resumeItem;
+    if (resumeId) {
+      state.queue = await window.linkQueue.resumeDownloads([resumeId]);
+      renderQueue();
+      return;
+    }
+
     const showId = event.target.dataset.showFile;
     if (showId) {
       const item = state.queue.find((q) => q.id === showId);
@@ -235,12 +312,36 @@ function bindQueueEvents() {
     }
   });
 
-  $('#remove-queue-selected').addEventListener('click', async () => {
+  $('#resume-queue-selected').addEventListener('click', async () => {
+    const ids = getSelectedQueueItems()
+      .filter((item) => item.status === 'Paused')
+      .map((item) => item.id);
+    if (!ids.length) return;
+    state.queue = await window.linkQueue.resumeDownloads(ids);
+    setMessage('#queue-message', `Resumed ${ids.length} download(s).`, 'info');
+    renderQueue();
+  });
+
+  $('#pause-all-downloads').addEventListener('click', async () => {
+    state.queue = await window.linkQueue.pauseAllDownloads();
+    setMessage('#queue-message', 'Paused all active downloads.', 'info');
+    renderQueue();
+  });
+
+  $('#delete-queue-selected').addEventListener('click', async () => {
     const ids = [...document.querySelectorAll('[data-queue]:checked')].map((input) => input.dataset.queue);
     if (!ids.length) return;
+    const confirmed = await showConfirmDialog({
+      title: 'Delete selected items',
+      message: `Permanently remove ${ids.length} item(s) from the queue and delete any downloaded files from disk?`,
+      confirmLabel: 'Delete permanently',
+      cancelLabel: 'Cancel',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
     ids.forEach((id) => state.selectedQueueIds.delete(id));
-    state.queue = await window.linkQueue.removeFromQueue(ids);
-    setMessage('#queue-message', `Removed ${ids.length} item(s) from queue.`, 'info');
+    state.queue = await window.linkQueue.deleteDownloads(ids);
+    setMessage('#queue-message', `Deleted ${ids.length} item(s) from queue and storage.`, 'info');
     renderQueue();
     renderResults();
   });
@@ -252,11 +353,12 @@ function bindQueueEvents() {
   });
 
   $('#clear-queue').addEventListener('click', async () => {
-    const confirmed = await window.linkQueue.confirm({
+    const confirmed = await showConfirmDialog({
       title: 'Clear download queue',
       message: 'Remove every item from the download queue?',
       confirmLabel: 'Clear all',
-      cancelLabel: 'Cancel'
+      cancelLabel: 'Cancel',
+      tone: 'danger'
     });
     if (!confirmed) return;
     state.selectedQueueIds.clear();

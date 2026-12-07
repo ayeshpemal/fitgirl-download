@@ -184,6 +184,10 @@ class LinkResolver {
         return { ...item, finalUrl: capturedDownload.url, filename: capturedDownload.filename, resolved: true };
       }
 
+      if (win.isDestroyed() || this.cancelled) {
+        return { ...item, resolved: false, resolveError: 'Cancelled' };
+      }
+
       const html = await win.webContents.executeJavaScript('document.documentElement.outerHTML').catch(() => '');
       const hasChallengeStatus = Boolean(loadError) || CHALLENGE_STATUSES.has(lastHttpStatus);
       let needsChallenge = hasChallengeStatus;
@@ -212,6 +216,10 @@ class LinkResolver {
 
       if (capturedDownload) {
         return { ...item, finalUrl: capturedDownload.url, filename: capturedDownload.filename, resolved: true };
+      }
+
+      if (win.isDestroyed() || this.cancelled) {
+        return { ...item, resolved: false, resolveError: 'Cancelled' };
       }
 
       const clickResult = await win.webContents.executeJavaScript(CLICK_DOWNLOAD_SCRIPT).catch(() => ({ clicked: false }));
@@ -244,7 +252,7 @@ class LinkResolver {
       if (fallbackResult.action === 'captured') {
         return { ...item, finalUrl: fallbackResult.payload.url, filename: fallbackResult.payload.filename, resolved: true };
       }
-      if (fallbackResult.action === 'continue') {
+      if (fallbackResult.action === 'continue' && !win.isDestroyed()) {
         const currentUrl = win.webContents.getURL();
         if (currentUrl && currentUrl !== item.url) {
           return { ...item, finalUrl: currentUrl, resolved: true };
