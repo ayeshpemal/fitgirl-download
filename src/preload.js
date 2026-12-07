@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld('linkQueue', {
   },
   getDownloadFolder: () => ipcRenderer.invoke('download:get-folder'),
   chooseDownloadFolder: () => ipcRenderer.invoke('download:choose-folder'),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
   openFolder: (folderPath) => ipcRenderer.invoke('shell:open-folder', folderPath),
   showItemInFolder: (filePath) => ipcRenderer.invoke('shell:show-item', filePath),
   downloadDirect: (payload) => ipcRenderer.invoke('download:direct', payload),

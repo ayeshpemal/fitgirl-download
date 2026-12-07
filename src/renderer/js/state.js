@@ -10,9 +10,17 @@ const state = {
   resultsQuery: '',
   resultsStatus: 'all',
   queueQuery: '',
+  completedQuery: '',
   queueStatusFilter: 'all',
   activeView: 'extractor',
-  downloadFolder: null
+  downloadFolder: null,
+  settings: {
+    downloadFolder: null,
+    multiThreadEnabled: true,
+    threadsPerDownload: 4,
+    maxConcurrentDownloads: 3,
+    speedLimitKBps: 0
+  }
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -89,8 +97,10 @@ function updateHeaderStats() {
   $('#stat-completed').textContent = String(completedCount);
   const navExtracted = $('#nav-extracted-count');
   const navQueued = $('#nav-queued-count');
+  const navCompleted = $('#nav-completed-count');
   if (navExtracted) navExtracted.textContent = String(availableCount);
   if (navQueued) navQueued.textContent = String(state.queue.length);
+  if (navCompleted) navCompleted.textContent = String(completedCount);
 }
 
 function syncMasterCheckbox(masterSelector, rowSelector) {

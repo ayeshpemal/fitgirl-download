@@ -10,13 +10,14 @@ function updateFolderBar() {
     pathEl.removeAttribute('title');
     openBtn.disabled = true;
   }
+  if (typeof syncSettingsView === 'function') syncSettingsView();
 }
 
 function updateQueueSelectionControls() {
   const selected = getSelectedQueueItems();
   const hasSelection = selected.length > 0;
   const hasPaused = selected.some((item) => item.status === 'Paused');
-  const hasAnyDownloading = state.queue.some((item) => item.status === 'Downloading');
+  const hasAnyDownloading = state.queue.some((item) => item.status === 'Downloading' || item.status === 'Queued');
 
   $('#resume-queue-selected').disabled = !hasPaused;
   $('#pause-all-downloads').disabled = !hasAnyDownloading;
@@ -105,7 +106,6 @@ function renderQueue() {
   const container = $('#queue');
   const readyItems = state.queue.filter((item) => item.status === 'Ready' || item.status === 'Failed' || item.status === 'Stopped');
   $('#download-direct').disabled = readyItems.length === 0;
-  $('#clear-queue').disabled = state.queue.length === 0;
   updateHeaderStats();
 
   if (!state.queue.length) {
@@ -132,7 +132,7 @@ function renderQueue() {
     const isChecked = state.selectedQueueIds.has(item.id);
     if (isChecked) row.className = 'selected-row';
 
-    const actionHtml = item.status === 'Downloading'
+    const actionHtml = item.status === 'Downloading' || item.status === 'Queued'
       ? `<button type="button" class="small-btn" data-pause-item="${escapeHtml(item.id)}">Pause</button>`
       : item.status === 'Paused'
         ? `<button type="button" class="small-btn" data-resume-item="${escapeHtml(item.id)}">Resume</button>`
@@ -211,7 +211,9 @@ function bindQueueEvents() {
         setMessage('#queue-message', 'No final download URLs could be resolved for the queued items.', 'error');
       } else {
         const downloadingCount = state.queue.filter((item) => item.status === 'Downloading').length;
-        setMessage('#queue-message', `Downloading ${downloadingCount} item(s) to ${result.folderPath}`, 'success');
+        const queuedCount = state.queue.filter((item) => item.status === 'Queued').length;
+        const queueSuffix = queuedCount > 0 ? ` (${queuedCount} queued)` : '';
+        setMessage('#queue-message', `Downloading ${downloadingCount} item(s)${queueSuffix} to ${result.folderPath}`, 'success');
       }
       renderQueue();
     } catch (error) {
@@ -343,6 +345,7 @@ function bindQueueEvents() {
     state.queue = await window.linkQueue.deleteDownloads(ids);
     setMessage('#queue-message', `Deleted ${ids.length} item(s) from queue and storage.`, 'info');
     renderQueue();
+    renderCompleted();
     renderResults();
   });
 
@@ -350,22 +353,6 @@ function bindQueueEvents() {
     const items = getSelectedQueueItems();
     if (!items.length) return;
     await window.linkQueue.openInBrowser(items.map((item) => item.url));
-  });
-
-  $('#clear-queue').addEventListener('click', async () => {
-    const confirmed = await showConfirmDialog({
-      title: 'Clear download queue',
-      message: 'Remove every item from the download queue?',
-      confirmLabel: 'Clear all',
-      cancelLabel: 'Cancel',
-      tone: 'danger'
-    });
-    if (!confirmed) return;
-    state.selectedQueueIds.clear();
-    state.queue = await window.linkQueue.clearQueue();
-    setMessage('#queue-message', 'Queue cleared.', 'info');
-    renderQueue();
-    renderResults();
   });
 }
 

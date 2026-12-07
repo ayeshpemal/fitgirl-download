@@ -41,6 +41,25 @@
             <span class="nav-label">Queue</span>
             <span class="nav-badge" id="nav-queued-count">0</span>
           </button>
+          <button type="button" class="nav-item" data-view="completed">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+            <span class="nav-label">Completed</span>
+            <span class="nav-badge" id="nav-completed-count">0</span>
+          </button>
+          <button type="button" class="nav-item" data-view="settings">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" x2="20" y1="21" y2="21" />
+              <line x1="4" x2="20" y1="14" y2="14" />
+              <line x1="4" x2="20" y1="7" y2="7" />
+              <circle cx="9" cy="7" r="2" />
+              <circle cx="15" cy="14" r="2" />
+              <circle cx="11" cy="21" r="2" />
+            </svg>
+            <span class="nav-label">Settings</span>
+          </button>
         </nav>
 
         <nav class="nav-section">
@@ -52,6 +71,10 @@
           <button type="button" class="nav-subitem" data-queue-filter="Ready">
             <span class="dot dot-ready"></span>
             <span>Ready</span>
+          </button>
+          <button type="button" class="nav-subitem" data-queue-filter="Queued">
+            <span class="dot dot-queued"></span>
+            <span>Queued</span>
           </button>
           <button type="button" class="nav-subitem" data-queue-filter="Downloading">
             <span class="dot dot-downloading"></span>
@@ -232,14 +255,6 @@
                   </svg>
                   <span>Delete</span>
                 </button>
-                <button id="clear-queue" class="tool-btn danger-ghost" type="button" disabled>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="15" x2="9" y1="9" y2="15" />
-                    <line x1="9" x2="15" y1="9" y2="15" />
-                  </svg>
-                  <span>Clear all</span>
-                </button>
               </div>
             </div>
             <div class="toolbar-right">
@@ -253,6 +268,133 @@
           </div>
 
           <div id="queue" class="table-wrap empty">Your queue is empty.</div>
+        </section>
+
+        <!-- COMPLETED VIEW -->
+        <section id="view-completed" class="view" hidden>
+          <div class="action-toolbar queue-toolbar">
+            <div class="toolbar-left">
+              <button id="clear-completed" class="tool-btn danger-ghost" type="button" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="15" x2="9" y1="9" y2="15" />
+                  <line x1="9" x2="15" y1="9" y2="15" />
+                </svg>
+                <span>Clear all</span>
+              </button>
+            </div>
+            <div class="toolbar-right">
+              <input id="completed-filter" class="search-input" type="search" placeholder="Search completed…" aria-label="Search completed downloads" />
+            </div>
+          </div>
+
+          <div class="meta-strip">
+            <span class="meta-count">Clearing this log only removes entries from the app and keeps downloaded files on disk.</span>
+            <span id="completed-message" class="message" aria-live="polite"></span>
+          </div>
+
+          <div id="completed-list" class="table-wrap empty">No completed downloads yet.</div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section id="view-settings" class="view" hidden>
+          <div class="settings-header">
+            <div>
+              <h2>Download Settings</h2>
+              <p class="subtle">Configure multi-thread connections, concurrent downloads, and bandwidth limits.</p>
+            </div>
+            <span id="settings-message" class="message" aria-live="polite"></span>
+          </div>
+
+          <div class="settings-grid">
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Multi-Thread Download</h3>
+                  <p class="subtle">Split files into parallel byte-range connections when supported by the server.</p>
+                </div>
+                <label class="switch" aria-label="Enable multi-thread download">
+                  <input id="setting-multithread-enabled" type="checkbox" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="settings-control-group" id="setting-threads-group">
+                <div class="range-head">
+                  <label for="setting-threads">Threads per download</label>
+                  <code id="setting-threads-val">4 threads</code>
+                </div>
+                <input id="setting-threads" type="range" min="1" max="16" step="1" value="4" />
+                <div class="range-scale">
+                  <span>1</span>
+                  <span>4</span>
+                  <span>8</span>
+                  <span>12</span>
+                  <span>16</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Max Concurrent Downloads</h3>
+                  <p class="subtle">Maximum number of files downloaded simultaneously. Extra items wait in the queue.</p>
+                </div>
+                <code class="setting-pill" id="setting-max-downloads-val">3</code>
+              </div>
+              <div class="settings-control-group">
+                <div class="range-head">
+                  <label for="setting-max-downloads">Simultaneous downloads</label>
+                  <span class="subtle">1 to 10</span>
+                </div>
+                <input id="setting-max-downloads" type="range" min="1" max="10" step="1" value="3" />
+                <div class="range-scale">
+                  <span>1</span>
+                  <span>3</span>
+                  <span>5</span>
+                  <span>8</span>
+                  <span>10</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Download Speed Limit</h3>
+                  <p class="subtle">Cap total download bandwidth across all active downloads. Set to 0 for unlimited.</p>
+                </div>
+                <code class="setting-pill" id="setting-speed-limit-badge">Unlimited</code>
+              </div>
+              <div class="settings-control-group">
+                <div class="speed-input-row">
+                  <input id="setting-speed-limit" type="number" min="0" step="1" value="0" aria-label="Download speed limit" />
+                  <select id="setting-speed-unit" aria-label="Speed limit unit">
+                    <option value="KB">KB/s</option>
+                    <option value="MB">MB/s</option>
+                  </select>
+                </div>
+                <div class="preset-pills" id="speed-limit-presets">
+                  <button type="button" class="small-btn" data-speed-kbps="0">Unlimited</button>
+                  <button type="button" class="small-btn" data-speed-kbps="512">512 KB/s</button>
+                  <button type="button" class="small-btn" data-speed-kbps="1024">1 MB/s</button>
+                  <button type="button" class="small-btn" data-speed-kbps="5120">5 MB/s</button>
+                  <button type="button" class="small-btn" data-speed-kbps="10240">10 MB/s</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h3>Download Folder</h3>
+                  <p class="subtle">Default directory where downloaded files are saved.</p>
+                </div>
+                <button id="setting-choose-folder" type="button" class="ghost-btn">Choose folder</button>
+              </div>
+              <code id="setting-download-folder" class="settings-folder-path">Ask when download starts</code>
+            </div>
+          </div>
         </section>
 
         <!-- BOTTOM STATUS BAR -->
@@ -464,10 +606,28 @@
       </table>
     </template>
 
+    <template id="completed-template">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Item</th>
+            <th>Source</th>
+            <th>Size</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </template>
+
     <script src="js/state.js"></script>
     <script src="js/theme.js"></script>
     <script src="js/results-view.js"></script>
     <script src="js/queue-view.js"></script>
+    <script src="js/completed-view.js"></script>
+    <script src="js/settings-view.js"></script>
     <script src="js/verification-view.js"></script>
     <script src="renderer.js"></script>
   </body>

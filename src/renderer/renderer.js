@@ -125,7 +125,10 @@ function bindGlobalEvents() {
       if (!activeIds.has(id)) state.selectedQueueIds.delete(id);
     }
     renderQueue();
-    if (completedChanged) renderResults();
+    if (completedChanged) {
+      renderResults();
+      renderCompleted();
+    }
   });
 
   window.linkQueue.onConfirmClose(async () => {
@@ -153,12 +156,17 @@ async function init() {
   bindGlobalEvents();
   bindResultsEvents();
   bindQueueEvents();
+  bindCompletedEvents();
+  bindSettingsEvents();
   bindVerificationEvents();
 
-  state.downloadFolder = await window.linkQueue.getDownloadFolder();
+  state.settings = await window.linkQueue.getSettings();
+  state.downloadFolder = state.settings.downloadFolder ?? await window.linkQueue.getDownloadFolder();
   updateFolderBar();
+  syncSettingsView();
   state.queue = await window.linkQueue.listQueue();
   renderQueue();
+  renderCompleted();
   renderResults();
 }
 
