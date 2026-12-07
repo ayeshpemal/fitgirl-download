@@ -7,75 +7,161 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header>
-      <div>
+    <header class="app-header">
+      <div class="brand">
         <p class="eyebrow">PERSONAL DOWNLOAD ORGANISER</p>
-        <h1>Link Queue</h1>
+        <div class="brand-row">
+          <h1>Link Queue</h1>
+          <span class="version-pill">v0.1</span>
+        </div>
+        <p class="subtle">Extract permitted links, resolve final URLs, then download or export them.</p>
       </div>
-      <p class="subtle">Extract permitted links, resolve final URLs, then download or export them.</p>
+      <div class="header-stats" aria-live="polite">
+        <div class="stat-chip">
+          <span class="stat-label">Extracted</span>
+          <strong id="stat-extracted">0</strong>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">Queued</span>
+          <strong id="stat-queued">0</strong>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">Completed</span>
+          <strong id="stat-completed">0</strong>
+        </div>
+      </div>
     </header>
 
     <main>
       <section class="card fetch-card">
-        <label for="page-url">Page URL</label>
-        <div class="url-row">
-          <input id="page-url" type="url" placeholder="https://example.com/downloads" autocomplete="url" />
-          <button id="fetch-button" class="primary">Fetch links</button>
+        <div class="field">
+          <label for="page-url">Page URL</label>
+          <div class="url-row">
+            <input id="page-url" type="url" placeholder="https://example.com/downloads" autocomplete="url" />
+            <button id="fetch-button" class="primary" type="button">Fetch links</button>
+          </div>
         </div>
-        <label for="link-domain">Link domain <span>(optional; show only complete links from this domain)</span></label>
-        <input id="link-domain" type="text" inputmode="url" placeholder="example.com" autocomplete="url" />
-        <label for="exclude-keywords">Exclude keywords <span>(comma or new-line separated)</span></label>
-        <textarea id="exclude-keywords" rows="2" placeholder="sample, trailer, unwanted-host"></textarea>
+
+        <div class="filter-grid">
+          <div class="field">
+            <label for="link-domain">Link domain <span>(optional)</span></label>
+            <input id="link-domain" type="text" inputmode="url" placeholder="example.com" autocomplete="url" />
+          </div>
+          <div class="field">
+            <label for="exclude-keywords">Exclude keywords <span>(comma or new-line)</span></label>
+            <textarea id="exclude-keywords" rows="1" placeholder="sample, trailer, unwanted-host"></textarea>
+          </div>
+        </div>
+
         <p id="fetch-message" class="message" aria-live="polite"></p>
         <div id="verification-prompt" class="prompt-banner" hidden></div>
       </section>
 
       <section class="card">
         <div class="section-title">
-          <div><h2>Extracted links</h2><p id="result-count">Fetch a page to see its links.</p></div>
+          <div>
+            <h2>Extracted links</h2>
+            <p id="result-count">Fetch a page to see its links.</p>
+          </div>
           <div class="actions">
-            <button id="select-all">Select available</button>
-            <button id="deselect-all">Deselect all</button>
-            <label class="top-count" for="select-top-count">Top
-              <input id="select-top-count" type="number" min="1" step="1" value="10" aria-label="Number of top links to select" />
-            </label>
-            <button id="select-top">Select top</button>
-            <button id="resolve-selected" disabled>Resolve final URLs</button>
-            <button id="queue-selected" class="primary" disabled>Add selected to queue</button>
+            <div class="action-group">
+              <button id="select-all" type="button">Select available</button>
+              <button id="deselect-all" type="button">Deselect all</button>
+              <label class="top-count" for="select-top-count">
+                <span>Top</span>
+                <input id="select-top-count" type="number" min="1" step="1" value="10" aria-label="Number of top links to select" />
+              </label>
+              <button id="select-top" type="button">Select top</button>
+            </div>
+            <div class="action-group">
+              <button id="resolve-selected" type="button" disabled>Resolve final URLs</button>
+              <button id="queue-selected" class="primary" type="button" disabled>Add selected to queue</button>
+            </div>
           </div>
         </div>
+
+        <div class="toolbar-row">
+          <input id="results-filter" class="search-input" type="search" placeholder="Filter extracted links by name or URL…" aria-label="Filter extracted links" />
+          <select id="results-status-filter" class="filter-select" aria-label="Filter by status">
+            <option value="all">All statuses</option>
+            <option value="available">Available only</option>
+            <option value="resolved">Final URL ready</option>
+            <option value="completed">Completed</option>
+            <option value="excluded">Excluded</option>
+          </select>
+        </div>
+
         <p id="resolve-status" class="message" aria-live="polite"></p>
         <div id="results" class="table-wrap empty">No links extracted yet.</div>
       </section>
 
       <section class="card">
         <div class="section-title">
-          <div><h2>Download queue</h2><p>Final download URLs are resolved automatically before downloads start.</p></div>
+          <div>
+            <h2>Download queue</h2>
+            <p>Final download URLs are resolved automatically before downloads start.</p>
+          </div>
           <div class="actions">
-            <button id="open-queue-selected" disabled>Open selected pages</button>
-            <button id="save-txt-selected" disabled>Save .txt</button>
-            <button id="copy-links-selected" disabled>Copy links</button>
-            <button id="remove-queue-selected" disabled>Remove selected</button>
-            <button id="clear-queue" disabled>Clear all</button>
-            <button id="download-direct" class="primary" disabled>Download in app</button>
+            <div class="action-group">
+              <button id="open-queue-selected" type="button" disabled>Open pages</button>
+              <button id="save-txt-selected" type="button" disabled>Save .txt</button>
+              <button id="copy-links-selected" type="button" disabled>Copy links</button>
+              <button id="remove-queue-selected" type="button" disabled>Remove</button>
+              <button id="clear-queue" class="danger-ghost" type="button" disabled>Clear all</button>
+            </div>
+            <button id="download-direct" class="primary" type="button" disabled>Download in app</button>
           </div>
         </div>
+
+        <div class="folder-bar">
+          <div class="folder-info">
+            <span class="folder-label">Save folder:</span>
+            <code id="download-folder-path" class="folder-path">Ask when download starts</code>
+          </div>
+          <div class="folder-actions">
+            <button id="choose-folder" type="button" class="small-btn">Choose folder</button>
+            <button id="open-folder" type="button" class="small-btn" disabled>Open folder</button>
+          </div>
+        </div>
+
         <p id="queue-message" class="message" aria-live="polite"></p>
         <div id="queue" class="table-wrap empty">Your queue is empty.</div>
       </section>
     </main>
+
     <template id="results-template">
       <table>
-        <thead><tr><th></th><th>Link</th><th>Type</th><th>Availability</th></tr></thead>
+        <thead>
+          <tr>
+            <th><input id="results-select-all" type="checkbox" aria-label="Select all visible available links" /></th>
+            <th>Link</th>
+            <th>Type</th>
+            <th>Availability</th>
+          </tr>
+        </thead>
         <tbody></tbody>
       </table>
     </template>
+
     <template id="queue-template">
       <table>
-        <thead><tr><th></th><th>Item</th><th>Source URL</th><th>Status</th><th>Action</th></tr></thead>
+        <thead>
+          <tr>
+            <th><input id="queue-select-all" type="checkbox" aria-label="Select all queued items" /></th>
+            <th>Item</th>
+            <th>Source</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
         <tbody></tbody>
       </table>
     </template>
+
+    <script src="js/state.js"></script>
+    <script src="js/results-view.js"></script>
+    <script src="js/queue-view.js"></script>
+    <script src="js/verification-view.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

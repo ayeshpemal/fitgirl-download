@@ -1,8 +1,7 @@
 const { URL } = require("node:url");
 
 const MAX_LINKS = 200;
-const MAX_INTERMEDIARY_PAGES = 40;
-const DEFAULT_DOWNLOAD_WORDS = /download|get|mirror|server|file|link/i;
+const FETCH_TIMEOUT_MS = 20000;
 const REQUEST_HEADERS = { 'User-Agent': 'LinkQueue/0.1 (personal download organiser)' };
 const CHALLENGE_STATUSES = new Set([403, 429, 503]);
 const CHALLENGE_PATTERNS = [
@@ -23,6 +22,10 @@ function textFromHtml(value) {
     .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#(?:39|x27);/gi, "'")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -82,6 +85,7 @@ async function getHtml(url) {
     response = await fetch(url, {
       redirect: "follow",
       headers: REQUEST_HEADERS,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch (error) {
     return { ok: false, blocked: { url, text: 'Main page', reason: formatBlockReason(null, false, error), isMainPage: true } };
@@ -96,61 +100,6 @@ async function getHtml(url) {
     return { ok: false, blocked: { url: response.url || url, text: 'Main page', reason: formatBlockReason(response.status, true), isMainPage: true } };
   }
   return { ok: true, html, finalUrl: response.url };
-}
-
-async function extractFromIntermediary(parent, domainHostname) {
-  let response;
-  try {
-    response = await fetch(parent.url, {
-      redirect: "follow",
-      headers: REQUEST_HEADERS,
-    });
-  } catch (error) {
-    return {
-      links: [],
-      blocked: { url: parent.url, text: parent.text, reason: formatBlockReason(null, false, error), isMainPage: false },
-    };
-  }
-  if (!response.ok) {
-    return {
-      links: [],
-      blocked: { url: parent.url, text: parent.text, reason: formatBlockReason(response.status, false), isMainPage: false },
-    };
-  }
-  const type = response.headers.get("content-type") || "";
-  // A redirect to a file is itself a usable final URL.
-  if (!type.includes("text/html")) {
-    if (domainHostname && new URL(response.url).hostname.toLowerCase() !== domainHostname) {
-      return { links: [], blocked: null };
-    }
-    return {
-      links: [
-        {
-          url: response.url,
-          text: parent.text || "Direct download",
-          sourceUrl: parent.url,
-          type: "Direct file",
-        },
-      ],
-      blocked: null,
-    };
-  }
-  const html = await response.text();
-  if (isVerificationChallenge(html, response.status)) {
-    return {
-      links: [],
-      blocked: { url: response.url || parent.url, text: parent.text, reason: formatBlockReason(response.status, true), isMainPage: false },
-    };
-  }
-  const links = findAnchors(html, domainHostname);
-  const likely = links.filter((link) => DEFAULT_DOWNLOAD_WORDS.test(`${link.text} ${link.url}`));
-  // Some hosts use an icon-only button. When no labelled download link exists,
-  // retain links on the intermediary page rather than silently losing it.
-  const candidates = likely.length ? likely : links;
-  return {
-    links: candidates.map((link) => ({ ...link, sourceUrl: parent.url, type: "Download-page link" })),
-    blocked: null,
-  };
 }
 
 function normalizeDomain(domain) {
@@ -228,8 +177,7 @@ async function extractLinksFromHtml({ html, pageUrl, excludedKeywords, domain, i
     return extractFromMainHtml(html, pageUrl, keywords, domainHostname);
   }
   const links = findAnchors(html, domainHostname);
-  const likely = links.filter((link) => DEFAULT_DOWNLOAD_WORDS.test(`${link.text} ${link.url}`));
-  const candidates = (likely.length ? likely : links).map((link) => ({
+  const candidates = links.map((link) => ({
     ...link,
     sourceUrl: pageUrl,
     type: "Download-page link",

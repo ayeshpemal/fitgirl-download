@@ -1,67 +1,6 @@
 const { BrowserWindow } = require('electron');
 const { isVerificationChallenge, CHALLENGE_STATUSES } = require('./extractor');
-
-const CLICK_DOWNLOAD_SCRIPT = `(() => {
-  const candidates = [...document.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"], img')];
-  const visible = candidates.filter((el) => {
-    const rect = el.getBoundingClientRect();
-    const style = window.getComputedStyle(el);
-    return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
-  });
-
-  const strongWord = /\\b(download|direct|get file|start download|continue|mirror)\\b/i;
-  const imgDownloadWord = /(download|get[-_ ]?file|btn[-_ ]?dl|dl[-_ ]?btn|mirror)/i;
-  const avoidWord = /\\b(premium|upgrade|register|sign up|login|advertisement|adblock|logo|banner|avatar|icon-close)\\b/i;
-
-  let best = null;
-  let bestScore = 0;
-
-  for (const el of visible) {
-    const childImgs = el.tagName === 'IMG' ? [el] : [...el.querySelectorAll('img')];
-    const imgText = childImgs
-      .map((img) => [img.alt || '', img.title || '', img.id || '', img.className || '', img.getAttribute('src') || ''].join(' '))
-      .join(' ');
-
-    const label = [
-      el.innerText || el.value || '',
-      el.getAttribute('aria-label') || '',
-      el.getAttribute('title') || '',
-      el.id || '',
-      el.className || '',
-      el.getAttribute('href') || '',
-      imgText
-    ].join(' ').trim();
-
-    if (!label || avoidWord.test(label)) continue;
-
-    let score = 0;
-    if (el.hasAttribute('download')) score += 10;
-    if (strongWord.test(label)) score += 6;
-    if (/\\bdownload\\b/i.test(el.innerText || el.value || '')) score += 6;
-    if (imgDownloadWord.test(imgText)) score += 6;
-    if (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button') score += 2;
-    if (el.tagName === 'IMG') {
-      const style = window.getComputedStyle(el);
-      if (el.onclick || el.getAttribute('onclick') || style.cursor === 'pointer' || el.closest('a, button, [role="button"]')) {
-        score += 3;
-      }
-    }
-    if (score > bestScore) {
-      bestScore = score;
-      best = el;
-    }
-  }
-
-  if (!best) return { clicked: false };
-  const clickTarget = best.tagName === 'IMG' ? (best.closest('a, button, [role="button"]') || best) : best;
-  clickTarget.scrollIntoView({ block: 'center' });
-  clickTarget.click();
-  return {
-    clicked: true,
-    text: (clickTarget.innerText || clickTarget.value || best.getAttribute('alt') || clickTarget.getAttribute('aria-label') || '').trim().slice(0, 80),
-    href: clickTarget.getAttribute('href') || null
-  };
-})()`;
+const { CLICK_DOWNLOAD_SCRIPT, HAS_DOWNLOAD_BUTTON_SCRIPT } = require('./click-script');
 
 class LinkResolver {
   constructor({ getParentWindow, onProgress, onNeedsVerification, onVerificationCleared, onItemResolved }) {
@@ -211,6 +150,12 @@ class LinkResolver {
       onMainFrameCompleted
     );
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) {
+        lastHttpStatus = 200;
+        loadError = null;
+      }
+    });
     win.webContents.on('did-navigate', (_event, _url, httpResponseCode) => {
       if (httpResponseCode) lastHttpStatus = httpResponseCode;
       if (!httpResponseCode || httpResponseCode < 400) loadError = null;
@@ -243,10 +188,7 @@ class LinkResolver {
       const hasChallengeStatus = Boolean(loadError) || CHALLENGE_STATUSES.has(lastHttpStatus);
       let needsChallenge = hasChallengeStatus;
       if (!needsChallenge && isVerificationChallenge(html, lastHttpStatus)) {
-        const hasButton = await win.webContents.executeJavaScript(`(() => {
-          const els = [...document.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"]')];
-          return els.some((el) => /\\b(download|direct|get file|start download)\\b/i.test(el.innerText || el.value || ''));
-        })()`).catch(() => false);
+        const hasButton = await win.webContents.executeJavaScript(HAS_DOWNLOAD_BUTTON_SCRIPT).catch(() => false);
         needsChallenge = !hasButton;
       }
 
@@ -337,6 +279,7 @@ class LinkResolver {
         let checking = false;
         pollTimer = setInterval(async () => {
           if (checking || this.cancelled || win.isDestroyed() || this.manualWaiter !== waiter) return;
+          if (win.webContents.isLoading()) return;
           checking = true;
           try {
             const status = options.getStatus ? options.getStatus() : 200;
@@ -344,6 +287,11 @@ class LinkResolver {
             const html = await win.webContents.executeJavaScript('document.documentElement ? document.documentElement.outerHTML : ""').catch(() => '');
             if (!html || html.length < 100) return;
             if (!isVerificationChallenge(html, status)) {
+              finish({ action: 'continue' });
+              return;
+            }
+            const hasDownloadButton = await win.webContents.executeJavaScript(HAS_DOWNLOAD_BUTTON_SCRIPT).catch(() => false);
+            if (hasDownloadButton) {
               finish({ action: 'continue' });
             }
           } finally {

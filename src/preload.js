@@ -15,6 +15,11 @@ contextBridge.exposeInMainWorld('linkQueue', {
     ipcRenderer.on('verify:download-captured', listener);
     return () => ipcRenderer.removeListener('verify:download-captured', listener);
   },
+  onVerificationVerified: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('verify:verified', listener);
+    return () => ipcRenderer.removeListener('verify:verified', listener);
+  },
   startResolve: (items) => ipcRenderer.invoke('resolve:start', items),
   continueResolve: () => ipcRenderer.invoke('resolve:continue'),
   skipResolve: () => ipcRenderer.invoke('resolve:skip'),
@@ -39,14 +44,18 @@ contextBridge.exposeInMainWorld('linkQueue', {
     ipcRenderer.on('resolve:item-resolved', listener);
     return () => ipcRenderer.removeListener('resolve:item-resolved', listener);
   },
+  getDownloadFolder: () => ipcRenderer.invoke('download:get-folder'),
   chooseDownloadFolder: () => ipcRenderer.invoke('download:choose-folder'),
+  openFolder: (folderPath) => ipcRenderer.invoke('shell:open-folder', folderPath),
+  showItemInFolder: (filePath) => ipcRenderer.invoke('shell:show-item', filePath),
   downloadDirect: (payload) => ipcRenderer.invoke('download:direct', payload),
   onDownloadUpdated: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('download:updated', listener);
     return () => ipcRenderer.removeListener('download:updated', listener);
   },
-  saveLinksTxt: (urls) => ipcRenderer.invoke('links:save-txt', urls),
+  saveLinksTxt: (items) => ipcRenderer.invoke('links:save-txt', items),
+  confirm: (options) => ipcRenderer.invoke('dialog:confirm', options),
   listQueue: () => ipcRenderer.invoke('queue:list'),
   addToQueue: (items) => ipcRenderer.invoke('queue:add', items),
   updateStatus: (id, status) => ipcRenderer.invoke('queue:update-status', id, status),
