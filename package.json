@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Extract permitted download links and hand selected URLs to Neat Download Manager.",
   "author": "Ayesha Senarath <ayeshapemal@gmail.com>",
+  "desktopName": "link-queue.desktop",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -26,7 +27,6 @@
         "deb"
       ],
       "category": "Network",
-      "desktopName": "link-queue.desktop",
       "syncDesktopName": true
     }
   },
