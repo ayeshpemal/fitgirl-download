@@ -2,12 +2,13 @@
   "name": "link-queue",
   "version": "0.1.0",
   "description": "Extract permitted download links and hand selected URLs to Neat Download Manager.",
+  "author": "Ayesha Senarath <ayeshapemal@gmail.com>",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "build:win": "electron-builder --win portable",
-    "build:linux": "electron-builder --linux"
+    "build:win": "electron-builder --win portable --publish never",
+    "build:linux": "electron-builder --linux --publish never"
   },
   "build": {
     "appId": "com.linkqueue.app",
@@ -24,7 +25,9 @@
         "AppImage",
         "deb"
       ],
-      "category": "Network"
+      "category": "Network",
+      "desktopName": "link-queue.desktop",
+      "syncDesktopName": true
     }
   },
   "devDependencies": {
