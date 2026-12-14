@@ -6,7 +6,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "build:win": "electron-builder --win portable"
+    "build:win": "electron-builder --win portable",
+    "build:linux": "electron-builder --linux"
   },
   "build": {
     "appId": "com.linkqueue.app",
@@ -17,6 +18,13 @@
     ],
     "win": {
       "target": "portable"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network"
     }
   },
   "devDependencies": {
